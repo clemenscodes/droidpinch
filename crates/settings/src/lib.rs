@@ -1,7 +1,6 @@
 use std::{
   path::PathBuf,
   sync::{LazyLock, OnceLock},
-  time::Duration,
 };
 
 use config::{Config, File};
@@ -38,20 +37,28 @@ fn config() -> &'static Config {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", default)]
 pub struct TouchscreenSettings {
   pub screen_width: i32,
   pub screen_height: i32,
 
-  pub pinch_duration_ms: u64,
-  pub pinch_steps: u32,
-
+  /// Finger half-spread at the start of a pinch (pixels per side from cursor).
   pub pinch_radius_start_px: i32,
+  /// Finger half-spread at the end of a full-magnitude pinch.
   pub pinch_radius_max_px: i32,
 
+  /// Number of interpolated MOVE frames between DOWN and UP.
+  pub pinch_steps: u32,
+  /// Inter-frame delay (ms). Tunes finger velocity Android sees.
+  pub pinch_step_ms: u64,
+
+  /// How many scroll ticks compound into one full-magnitude pinch.
+  /// Lower = zoom faster per tick. Higher = finer zoom granularity.
   pub ticks_per_full_pinch: u32,
 
-  pub pinch_cooldown_ms: u64,
+  /// Max ticks to coalesce into one pinch gesture. Extra ticks queue
+  /// for the next pinch. Bounds the per-gesture magnitude.
+  pub max_coalesce_ticks: u32,
 
   pub focus_class_regex: String,
   pub focus_title_regex: String,
@@ -62,29 +69,15 @@ impl Default for TouchscreenSettings {
     Self {
       screen_width: 3840,
       screen_height: 2160,
-      pinch_duration_ms: 80,
-      pinch_steps: 8,
-      pinch_radius_start_px: 40,
-      pinch_radius_max_px: 400,
-      ticks_per_full_pinch: 4,
-      pinch_cooldown_ms: 20,
+      pinch_radius_start_px: 120,
+      pinch_radius_max_px: 800,
+      pinch_steps: 10,
+      pinch_step_ms: 8,
+      ticks_per_full_pinch: 3,
+      max_coalesce_ticks: 6,
       focus_class_regex: "^wlroots$".into(),
       focus_title_regex: "^Waydroid$".into(),
     }
-  }
-}
-
-impl TouchscreenSettings {
-  pub fn pinch_duration(&self) -> Duration {
-    Duration::from_millis(self.pinch_duration_ms)
-  }
-
-  pub fn pinch_cooldown(&self) -> Duration {
-    Duration::from_millis(self.pinch_cooldown_ms)
-  }
-
-  pub fn step_delay(&self) -> Duration {
-    Duration::from_millis(self.pinch_duration_ms / self.pinch_steps.max(1) as u64)
   }
 }
 

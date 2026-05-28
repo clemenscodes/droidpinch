@@ -2,19 +2,19 @@
 screen_width = 3840
 screen_height = 2160
 
-# Pinch animation timing (milliseconds).
-pinch_duration_ms = 80
-pinch_steps = 8
+# Initial finger separation when a new pinch starts (pixels per side).
+# Bigger = Android disambiguates pinch-vs-tap faster.
+pinch_radius_start_px = 200
 
-# Pinch geometry (pixels at full extent).
-pinch_radius_start_px = 40
-pinch_radius_max_px = 400
+# Maximum half-spread the pinch can reach (pixels per side).
+pinch_radius_max_px = 1500
 
-# How many scroll-wheel ticks correspond to a full-extent pinch.
-ticks_per_full_pinch = 4
+# Pixels per side added per scroll-wheel tick. Higher = zoom faster.
+pixels_per_tick = 80
 
-# Cooldown between pinches (ms) — prevents overlapping gestures when scrolling fast.
-pinch_cooldown_ms = 20
+# How long to wait after the last scroll tick before releasing the
+# pinch fingers. Higher = forgiving of stuttery wheel input.
+idle_release_ms = 250
 
 # Window match (Hyprland) — daemon only fires when the focused window matches.
 focus_class_regex = "^wlroots$"

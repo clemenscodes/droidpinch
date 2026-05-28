@@ -1,33 +1,37 @@
 //! Find and read the physical mouse via evdev. Emits a `Trigger` per
 //! scroll-wheel tick over an unbounded channel.
+//!
+//! Listens to `REL_WHEEL_HI_RES` when the device exposes it (most
+//! modern mice do, especially ones with free-spin wheels), falling
+//! back to `REL_WHEEL` otherwise. High-resolution values are
+//! accumulated and quantized into "ticks" at the 120-unit threshold
+//! (the kernel convention: 120 hi-res units = one notch click).
 
-use std::{
-  sync::mpsc::Sender,
-  thread,
-  time::{Duration, Instant},
-};
+use std::{sync::mpsc::Sender, thread, time::Duration};
 
 use controller::TouchscreenError;
 use evdev::{Device, EventSummary, RelativeAxisCode};
 use io::Trigger;
-use settings::SETTINGS;
 
-/// Walk `/dev/input/event*` and pick devices that report `REL_WHEEL`.
-/// We listen to *all* such devices simultaneously, so plugging a
-/// different mouse Just Works.
+const HI_RES_THRESHOLD: i32 = 120;
+
+fn has_axis(dev: &Device, axis: RelativeAxisCode) -> bool {
+  dev
+    .supported_relative_axes()
+    .map(|a| a.contains(axis))
+    .unwrap_or(false)
+}
+
 pub fn open_wheel_devices() -> Result<Vec<Device>, TouchscreenError> {
   let mut found = Vec::new();
   for (path, dev) in evdev::enumerate() {
-    let has_wheel = dev
-      .supported_relative_axes()
-      .map(|axes| axes.contains(RelativeAxisCode::REL_WHEEL))
-      .unwrap_or(false);
-
-    if has_wheel {
+    if has_axis(&dev, RelativeAxisCode::REL_WHEEL) {
+      let hires = has_axis(&dev, RelativeAxisCode::REL_WHEEL_HI_RES);
       eprintln!(
-        "droidpinch: listening on {} ({})",
+        "droidpinch: listening on {} ({}) hi_res={}",
         path.display(),
-        dev.name().unwrap_or("?")
+        dev.name().unwrap_or("?"),
+        hires
       );
       found.push(dev);
     }
@@ -42,15 +46,13 @@ pub fn open_wheel_devices() -> Result<Vec<Device>, TouchscreenError> {
   Ok(found)
 }
 
-/// Spawn one thread per device, each fetching events and pushing
-/// `Trigger`s through `tx`. Coalesces multiple wheel ticks that arrive
-/// within the cooldown window into one logical tick.
 pub fn spawn_listeners(devices: Vec<Device>, tx: Sender<Trigger>) {
   for mut dev in devices {
+    let use_hires = has_axis(&dev, RelativeAxisCode::REL_WHEEL_HI_RES);
     let tx = tx.clone();
+
     thread::spawn(move || {
-      let cooldown = SETTINGS.pinch_cooldown();
-      let mut last_emit: Option<Instant> = None;
+      let mut hi_res_accum: i32 = 0;
 
       loop {
         let events = match dev.fetch_events() {
@@ -63,23 +65,41 @@ pub fn spawn_listeners(devices: Vec<Device>, tx: Sender<Trigger>) {
         };
 
         for ev in events {
-          if let EventSummary::RelativeAxis(_, code, value) = ev.destructure() {
-            if code == RelativeAxisCode::REL_WHEEL && value != 0 {
-              let trigger = if value > 0 {
+          let EventSummary::RelativeAxis(_, code, value) = ev.destructure() else {
+            continue;
+          };
+          if value == 0 {
+            continue;
+          }
+
+          if use_hires && code == RelativeAxisCode::REL_WHEEL_HI_RES {
+            hi_res_accum += value;
+            eprintln!(
+              "droidpinch[evdev]: REL_WHEEL_HI_RES {} accum={}",
+              value, hi_res_accum
+            );
+            while hi_res_accum.abs() >= HI_RES_THRESHOLD {
+              let dir = if hi_res_accum > 0 { 1 } else { -1 };
+              hi_res_accum -= dir * HI_RES_THRESHOLD;
+              let trigger = if dir > 0 {
                 Trigger::WheelUp
               } else {
                 Trigger::WheelDown
               };
-
-              let now = Instant::now();
-              if last_emit.map(|t| now.duration_since(t) < cooldown).unwrap_or(false) {
-                continue;
-              }
-              last_emit = Some(now);
-
+              eprintln!("droidpinch[evdev]: emitting {:?}", trigger);
               if tx.send(trigger).is_err() {
                 return;
               }
+            }
+          } else if !use_hires && code == RelativeAxisCode::REL_WHEEL {
+            let trigger = if value > 0 {
+              Trigger::WheelUp
+            } else {
+              Trigger::WheelDown
+            };
+            eprintln!("droidpinch[evdev]: REL_WHEEL {} → {:?}", value, trigger);
+            if tx.send(trigger).is_err() {
+              return;
             }
           }
         }
