@@ -1,0 +1,10 @@
+[package]
+name = "droidpinch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+controller = { path = "../controller" }
+platform = { path = "../platform" }

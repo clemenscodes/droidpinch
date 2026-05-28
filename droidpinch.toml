@@ -1,0 +1,21 @@
+# Touchscreen geometry — match your Waydroid window resolution.
+screen_width = 3840
+screen_height = 2160
+
+# Pinch animation timing (milliseconds).
+pinch_duration_ms = 80
+pinch_steps = 8
+
+# Pinch geometry (pixels at full extent).
+pinch_radius_start_px = 40
+pinch_radius_max_px = 400
+
+# How many scroll-wheel ticks correspond to a full-extent pinch.
+ticks_per_full_pinch = 4
+
+# Cooldown between pinches (ms) — prevents overlapping gestures when scrolling fast.
+pinch_cooldown_ms = 20
+
+# Window match (Hyprland) — daemon only fires when the focused window matches.
+focus_class_regex = "^wlroots$"
+focus_title_regex = "^Waydroid$"

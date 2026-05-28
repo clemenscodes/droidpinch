@@ -1,0 +1,9 @@
+# Which input event triggers a pinch gesture.
+#
+# Supported triggers:
+#   - "wheel_up"   — positive vertical scroll wheel
+#   - "wheel_down" — negative vertical scroll wheel
+#
+# Each binding maps to a gesture direction: "in" (zoom out) or "out" (zoom in).
+pinch_out = ["wheel_up"]
+pinch_in = ["wheel_down"]
